@@ -38,7 +38,7 @@ Either step is needed only once. Building from source avoids it entirely.
 | Input | Action |
 |---|---|
 | Drop files or folders | Add to the playlist. Plays at once when the deck was stopped |
-| ⌘O or the folder icon | Choose files |
+| ⌘O or the folder key | Choose files |
 | Space | Play or pause. When stopped, plays the selected track |
 | ⌘← / ⌘→ | Previous / next. Previous restarts the track first after 3 s |
 | ↑ / ↓, ⏎ | Select a track, play it |
@@ -50,7 +50,8 @@ Either step is needed only once. Building from source avoids it entirely.
 
 - The waveform shows the whole track. Ink marks what has played, grey what's to come, and the orange line the current position. Long files fill it in as they are read.
 - Two VU dials show the left and right level, read before the volume knob.
-- VOLUME is a knob; drag up or down. REPEAT and SHUFFLE are knobs too. Click for the next setting, or drag.
+- VOLUME is a knob; drag up or down, or use the arrow keys when it has focus. REPEAT and SHUFFLE are switches. Click a position.
+- The transport buttons are keys. Play lights orange while playing, and Pause is edged in ink while paused. With nothing loaded, the folder key is lit.
 - REPEAT is OFF, ONE or ALL. SHUFFLE plays the rest of the list at random, starting from the current track.
 - The window follows the system's light or dark mode.
 - The playlist, volume, repeat and shuffle persist between launches. So does the place in the current track. The deck opens paused there, and Space carries on.

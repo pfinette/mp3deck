@@ -44,27 +44,51 @@ struct Palette {
     label: Color32,
     select: Color32,
     hover: Color32,
+
+    /// The orange as text. The shared `LIVE` fails 4.5:1 on the light ground.
+    live_text: Color32,
+
+    /// Unlit track of a switch, and the thumb that rides on it.
+    track: Color32,
+    thumb: Color32,
+
+    /// Keycap face and edge.
+    key: Color32,
+    edge: Color32,
 }
 
 const LIGHT: Palette = Palette {
     ground: Color32::from_rgb(0xEF, 0xEE, 0xE9),
     ink: Color32::from_rgb(0x12, 0x12, 0x12),
     dim: Color32::from_rgb(0xD3, 0xD1, 0xC8),
-    label: Color32::from_rgb(0x6C, 0x6A, 0x64),
+    label: Color32::from_rgb(0x5F, 0x5D, 0x57),
     select: Color32::from_rgb(0xE3, 0xE1, 0xD9),
     hover: Color32::from_rgb(0xE9, 0xE8, 0xE1),
+    live_text: Color32::from_rgb(0xB5, 0x40, 0x0C),
+    track: Color32::from_rgb(0xDA, 0xD8, 0xCF),
+    thumb: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    key: Color32::from_rgb(0xFB, 0xFA, 0xF7),
+    edge: Color32::from_rgb(0xBD, 0xBA, 0xB0),
 };
 
 const DARK: Palette = Palette {
     ground: Color32::from_rgb(0x15, 0x15, 0x14),
     ink: Color32::from_rgb(0xEC, 0xEA, 0xE4),
     dim: Color32::from_rgb(0x3B, 0x3A, 0x37),
-    label: Color32::from_rgb(0x8F, 0x8D, 0x86),
+    label: Color32::from_rgb(0x9A, 0x98, 0x8F),
     select: Color32::from_rgb(0x26, 0x25, 0x23),
     hover: Color32::from_rgb(0x1E, 0x1D, 0x1C),
+    live_text: Color32::from_rgb(0xEE, 0x4F, 0x17),
+    track: Color32::from_rgb(0x2E, 0x2D, 0x2A),
+    thumb: Color32::from_rgb(0x55, 0x53, 0x4E),
+    key: Color32::from_rgb(0x24, 0x23, 0x1F),
+    edge: Color32::from_rgb(0x4A, 0x48, 0x43),
 };
 
 const LIVE: Color32 = Color32::from_rgb(0xEE, 0x4F, 0x17);
+
+/// Legend on a lit key. Dark ink passes 5:1 on the orange in both themes.
+const ON_LIVE: Color32 = Color32::from_rgb(0x15, 0x15, 0x14);
 
 fn palette(ui: &egui::Ui) -> &'static Palette {
     if ui.visuals().dark_mode { &DARK } else { &LIGHT }
@@ -159,6 +183,15 @@ struct Prefs {
     layout: u32,
 }
 
+/// The saved paths that still exist, and where the saved current index lands among them.
+/// Dropped files shift the slots, so the index follows its track.
+fn surviving(paths: Vec<PathBuf>, current: Option<usize>, exists: impl Fn(&Path) -> bool) -> (Vec<PathBuf>, Option<usize>) {
+    let before = current.and_then(|c| paths.get(c).cloned());
+    let kept: Vec<PathBuf> = paths.into_iter().filter(|p| exists(p)).collect();
+    let current = before.and_then(|c| kept.iter().position(|p| *p == c));
+    (kept, current)
+}
+
 const DEFAULT_VOLUME: f64 = 80.0;
 
 impl Default for Prefs {
@@ -232,8 +265,11 @@ struct App {
     /// Where the waveform is being dragged to, as a fraction of the track.
     scrub: Option<f32>,
 
-    /// Drag travel not yet spent on a step of a stepped knob.
-    knob_travel: f32,
+    /// A load dialog is due at the end of the frame.
+    want_open: bool,
+
+    /// A knob or switch had focus last frame, so it gets the arrow keys.
+    knob_focused: bool,
     volume: f64,
     shuffle: bool,
 
@@ -259,9 +295,9 @@ impl App {
         deck.set_volume((prefs.volume / 100.0) as f32);
         deck.set_repeat(prefs.repeat);
 
-        let saved: Vec<PathBuf> = prefs.playlist.into_iter().filter(|p| p.is_file()).collect();
+        let (saved, current) = surviving(prefs.playlist, prefs.current, Path::is_file);
         deck.playlist.add(saved.clone());
-        deck.playlist.current = prefs.current.filter(|&c| c < deck.playlist.tracks.len());
+        deck.playlist.current = current;
         deck.playlist.set_shuffle(prefs.shuffle);
         if let Some(c) = deck.playlist.current.filter(|_| prefs.position > 0.0) {
             deck.cue(c, Duration::from_secs_f64(prefs.position));
@@ -283,7 +319,8 @@ impl App {
             waves: HashMap::new(),
             wave_job: Arc::default(),
             scrub: None,
-            knob_travel: 0.0,
+            knob_focused: false,
+            want_open: false,
             volume: prefs.volume,
             shuffle: prefs.shuffle,
             launch_paths: std::env::args_os().skip(1).map(PathBuf::from).collect(),
@@ -305,10 +342,14 @@ impl App {
         }
     }
 
-    fn open_dialog(&mut self, deck: &mut Deck, ctx: &egui::Context) {
+    /// Runs at the end of the frame, once the deck is unlocked. The dialog blocks, and the watcher
+    /// thread needs the deck to start the next track meanwhile.
+    fn open_dialog(&mut self, ctx: &egui::Context) {
         let dialog = rfd::FileDialog::new().set_title("Load Tracks").add_filter("MP3, MP4 and MKV", &EXTENSIONS);
         if let Some(files) = dialog.pick_files() {
-            self.add(&files, deck, ctx);
+            let shared = self.deck.clone();
+            let mut deck = shared.lock().unwrap_or_else(|e| e.into_inner());
+            self.add(&files, &mut deck, ctx);
         }
     }
 
@@ -329,6 +370,10 @@ impl App {
     fn wave(&mut self, path: &Path, ctx: &egui::Context) -> Arc<Wave> {
         if let Some(w) = self.waves.get(path).filter(|w| w.state.load(Ordering::Relaxed) != ABANDONED) {
             return w.clone();
+        }
+        // A long session would otherwise keep a waveform for every track it ever played.
+        if self.waves.len() >= WAVE_CACHE {
+            self.waves.clear();
         }
         let w = Arc::new(Wave::default());
         self.waves.insert(path.to_owned(), w.clone());
@@ -351,7 +396,7 @@ impl App {
             self.play_pause(deck);
         }
         if pressed(Key::O, Modifiers::COMMAND) {
-            self.open_dialog(deck, ctx);
+            self.want_open = true;
         }
         if pressed(Key::W, Modifiers::COMMAND) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -362,7 +407,7 @@ impl App {
         if pressed(Key::ArrowLeft, Modifiers::COMMAND) {
             deck.prev();
         }
-        if n > 0 {
+        if n > 0 && !self.knob_focused {
             if pressed(Key::ArrowDown, Modifiers::NONE) {
                 self.selected = Some(self.selected.map_or(0, |s| (s + 1).min(n - 1)));
             }
@@ -397,13 +442,13 @@ impl App {
         let n = deck.playlist.tracks.len();
         let at = deck.playlist.current.map_or(0, |c| c + 1);
         let (status, color) = if !deck.has_output() {
-            ("NO AUDIO OUTPUT".to_owned(), LIVE)
+            ("NO AUDIO OUTPUT".to_owned(), p.ink)
         } else if deck.error.is_some() && deck.transport == Transport::Stopped {
-            ("CAN'T PLAY".to_owned(), LIVE)
+            ("CAN'T PLAY".to_owned(), p.ink)
         } else {
             match (deck.transport, n) {
                 (_, 0) => ("READY".to_owned(), p.label),
-                (Transport::Playing, _) => (format!("PLAYING {at}/{n}"), LIVE),
+                (Transport::Playing, _) => (format!("PLAYING {at}/{n}"), p.live_text),
                 (Transport::Paused, _) => (format!("PAUSED {at}/{n}"), p.ink),
                 (Transport::Stopped, _) => (format!("STOPPED {at}/{n}"), p.label),
             }
@@ -427,7 +472,7 @@ impl App {
             "Drop music here".to_owned()
         };
         let (detail, detail_color) = match (&deck.error, deck.transport, track) {
-            (Some(e), Transport::Stopped, _) => (format!("Can't play: {e}"), LIVE),
+            (Some(e), Transport::Stopped, _) => (format!("Can't play: {e}"), p.ink),
             (_, _, None) => ("MP3, MP4 or MKV files and folders, or ⌘O to choose.".to_owned(), p.label),
             (_, _, Some(t)) => {
                 let folder = || t.path.parent().and_then(|p| p.file_name()).map(|f| f.to_string_lossy().into_owned());
@@ -530,44 +575,42 @@ impl App {
         }
     }
 
-    /// Transport icons. The deck's state is underlined: orange while playing.
+    /// Transport keys. Play is lit while playing, and Pause is edged in ink while paused.
     fn transport(&mut self, ui: &mut egui::Ui, deck: &mut Deck) {
         let has_tracks = !deck.playlist.tracks.is_empty();
         let mut load = false;
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ICON_BOX.y), Sense::hover());
         let mut ui = ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Min)));
         ui.spacing_mut().item_spacing.x = 4.0;
-        // The first icon's glyph lines up with the gutter's left edge.
-        ui.add_space(-(ICON_BOX.x - 18.0) / 2.0);
 
         let state = deck.transport;
-        if icon_button(&mut ui, Icon::Prev, None, has_tracks, "Previous (⌘←)") {
+        if key_button(&mut ui, Icon::Prev, KeyStyle::Plain, has_tracks, "Previous (⌘←)") {
             deck.prev();
         }
-        let mark = (state == Transport::Playing).then_some(LIVE);
-        if icon_button(&mut ui, Icon::Play, mark, has_tracks, "Play (Space)") && state != Transport::Playing {
+        let lit = if state == Transport::Playing { KeyStyle::Lit } else { KeyStyle::Plain };
+        if key_button(&mut ui, Icon::Play, lit, has_tracks, "Play (Space)") && state != Transport::Playing {
             self.play_pause(deck);
         }
-        let mark = (state == Transport::Paused).then_some(palette(&ui).ink);
-        if icon_button(&mut ui, Icon::Pause, mark, state != Transport::Stopped, "Pause (Space)") {
+        let held = if state == Transport::Paused { KeyStyle::Held } else { KeyStyle::Plain };
+        if key_button(&mut ui, Icon::Pause, held, state != Transport::Stopped, "Pause (Space)") {
             self.play_pause(deck);
         }
-        if icon_button(&mut ui, Icon::Stop, None, state != Transport::Stopped, "Stop") {
+        if key_button(&mut ui, Icon::Stop, KeyStyle::Plain, state != Transport::Stopped, "Stop") {
             deck.stop();
         }
-        if icon_button(&mut ui, Icon::Next, None, has_tracks, "Next (⌘→)") {
+        if key_button(&mut ui, Icon::Next, KeyStyle::Plain, has_tracks, "Next (⌘→)") {
             deck.next();
         }
+
+        // With nothing loaded, loading is the one thing to do, so its key is lit.
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-            ui.add_space(-(ICON_BOX.x - 20.0) / 2.0);
-            load = icon_button(ui, Icon::Folder, None, deck.has_output(), "Load tracks (⌘O)");
+            let lit = if has_tracks { KeyStyle::Plain } else { KeyStyle::Lit };
+            load = key_button(ui, Icon::Folder, lit, deck.has_output(), "Load tracks (⌘O)");
         });
-        if load {
-            self.open_dialog(deck, ui.ctx());
-        }
+        self.want_open |= load;
     }
 
-    /// Three knobs, as on fm1's pages: volume, repeat and shuffle.
+    /// Volume is a knob, since it is continuous. Repeat and shuffle are discrete, so they are switches.
     fn knobs(&mut self, ui: &mut egui::Ui, deck: &mut Deck) {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), KNOB_ROW_H), Sense::hover());
         let column = rect.width() / 3.0;
@@ -591,49 +634,37 @@ impl App {
             deck.set_volume((self.volume / 100.0) as f32);
         }
         let shown = self.volume.round();
+        let mut focused = r.has_focus();
         r.widget_info(|| WidgetInfo::slider(true, shown, "Volume"));
         let r = r.on_hover_text("Drag up or down; double-click resets.");
         knob(ui, centers[0], (self.volume / 100.0) as f32, &format!("{shown:.0}%"), "VOLUME", r.has_focus());
 
-        // Repeat: click for the next setting, or drag through them.
-        let r = knob_hit(ui, centers[1], "repeat");
-        let at = Repeat::ALL.iter().position(|&x| x == deck.playlist.repeat).unwrap_or(0) as i32;
-        let mut step = arrows(ui, &r) + self.drag_steps(&r);
-        if r.clicked() {
-            step = if at == 2 { -2 } else { 1 };
-        }
-        let at = (at + step).clamp(0, 2);
-        deck.set_repeat(Repeat::ALL[at as usize]);
+        // Repeat: click a position, or step with the arrows.
+        let at = Repeat::ALL.iter().position(|&x| x == deck.playlist.repeat).unwrap_or(0);
+        let labels = Repeat::ALL.map(|r| r.label().to_uppercase());
+        let (r, picked) = switch(ui, centers[1], &labels, at, "repeat");
+        let at = picked.unwrap_or(at);
+        deck.set_repeat(Repeat::ALL[at]);
         let repeat = deck.playlist.repeat;
         r.widget_info(|| WidgetInfo::slider(true, at as f64, format!("Repeat {}", repeat.label())));
-        let r = r.on_hover_text("Off, one track, or the whole list. Click or drag.");
-        knob(ui, centers[1], at as f32 / 2.0, &repeat.label().to_uppercase(), "REPEAT", r.has_focus());
+        let r = r.on_hover_text("Off, one track, or the whole list.");
+        focused |= r.has_focus();
+        caption(ui, centers[1], "REPEAT");
 
-        // Shuffle: click to flip, or drag up for on and down for off.
-        let r = knob_hit(ui, centers[2], "shuffle");
-        let step = arrows(ui, &r) + self.drag_steps(&r);
-        let on = if r.clicked() { !self.shuffle } else if step != 0 { step > 0 } else { self.shuffle };
-        if on != self.shuffle {
-            self.shuffle = on;
-            deck.playlist.set_shuffle(on);
+        // Shuffle: the same switch with two positions.
+        let (r, picked) = switch(ui, centers[2], &["OFF".to_owned(), "ON".to_owned()], usize::from(self.shuffle), "shuffle");
+        if let Some(k) = picked.filter(|&k| (k == 1) != self.shuffle) {
+            self.shuffle = k == 1;
+            deck.playlist.set_shuffle(self.shuffle);
         }
+        let on = self.shuffle;
         r.widget_info(|| WidgetInfo::selected(Role::Switch, true, on, "Shuffle"));
-        let r = r.on_hover_text("Plays the rest of the list in random order. Click or drag.");
-        knob(ui, centers[2], if on { 1.0 } else { 0.0 }, if on { "ON" } else { "OFF" }, "SHUFFLE", r.has_focus());
-    }
+        let r = r.on_hover_text("Plays the rest of the list in random order.");
+        focused |= r.has_focus();
+        caption(ui, centers[2], "SHUFFLE");
 
-    /// Whole steps of drag on a stepped knob: up is +1.
-    fn drag_steps(&mut self, r: &egui::Response) -> i32 {
-        if r.drag_started() {
-            self.knob_travel = 0.0;
-        }
-        if !r.dragged() {
-            return 0;
-        }
-        self.knob_travel -= r.drag_delta().y;
-        let steps = (self.knob_travel / STEP_TRAVEL).trunc();
-        self.knob_travel -= steps * STEP_TRAVEL;
-        steps as i32
+        // The list's arrow keys step aside while one of these has focus.
+        self.knob_focused = focused;
     }
 
     /// The playlist: number in the gutter, title and artist, length or time left.
@@ -700,7 +731,7 @@ impl App {
             Some(ListAction::Reveal(i)) => {
                 let _ = std::process::Command::new("open").arg("-R").arg(&deck.playlist.tracks[i].path).spawn();
             }
-            Some(ListAction::Load) => self.open_dialog(deck, ui.ctx()),
+            Some(ListAction::Load) => self.want_open = true,
             Some(ListAction::Clear) => self.clear(deck),
             None => {}
         }
@@ -752,6 +783,9 @@ const GUTTER: f32 = 34.0;
 const TITLE: f32 = 22.0;
 const WAVE_H: f32 = 72.0;
 
+/// Waveforms kept for tracks played before.
+const WAVE_CACHE: usize = 32;
+
 /// Space between the two columns, and between them and the waveform.
 const COLUMN_GAP: f32 = 44.0;
 const BLOCK_GAP: f32 = 28.0;
@@ -761,8 +795,9 @@ const ICON_BOX: egui::Vec2 = vec2(40.0, 34.0);
 const KNOB_R: f32 = 19.0;
 const KNOB_ROW_H: f32 = 90.0;
 
-/// Drag distance for one step of a stepped knob.
-const STEP_TRAVEL: f32 = 24.0;
+/// One position of a switch.
+const SEGMENT: egui::Vec2 = vec2(36.0, 26.0);
+
 const ROW_H: f32 = 28.0;
 const ROW_INSET: f32 = 8.0;
 
@@ -794,32 +829,41 @@ fn glyph(painter: &Painter, icon: Icon, c: Pos2, color: Color32) {
     painter.extend(shapes);
 }
 
-/// An icon button. `mark` underlines it in that color to show the deck's state.
-fn icon_button(ui: &mut egui::Ui, icon: Icon, mark: Option<Color32>, enabled: bool, tip: &str) -> bool {
+/// How a key is drawn: plain, lit in the orange, or held in (edged in ink).
+#[derive(Clone, Copy, PartialEq)]
+enum KeyStyle {
+    Plain,
+    Lit,
+    Held,
+}
+
+/// Accent ring around a focused control, outside its edge so it shows on a lit key too.
+fn focus_ring(painter: &Painter, rect: Rect, radius: f32) {
+    painter.rect_stroke(rect.expand(2.5), radius + 2.5, Stroke::new(2.0, LIVE), egui::StrokeKind::Inside);
+}
+
+/// A key: a glyph on a keycap. Shape, not color, tells it from the printed labels.
+fn key_button(ui: &mut egui::Ui, icon: Icon, style: KeyStyle, enabled: bool, tip: &str) -> bool {
     let p = palette(ui);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, response) = ui.allocate_exact_size(ICON_BOX, sense);
     let name = tip.split(" (").next().unwrap_or(tip);
     response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, name));
     let painter = ui.painter();
-    let c = pos2(rect.center().x, rect.top() + 12.0);
-    let color = match (enabled, mark) {
-        (false, _) => p.dim,
-        (true, Some(m)) if m == LIVE => LIVE,
-        _ => p.ink,
+    let cap = rect.shrink2(vec2(0.0, 2.0));
+    let radius = cap.height() / 2.0;
+    let fade = if enabled && response.is_pointer_button_down_on() { 0.6 } else { 1.0 };
+    let (face, edge, glyph_color) = match (enabled, style) {
+        (false, _) => (p.key, p.edge.gamma_multiply(0.5), p.dim),
+        (true, KeyStyle::Lit) => (LIVE, LIVE, ON_LIVE),
+        (true, KeyStyle::Held) => (p.key, p.ink, p.ink),
+        (true, KeyStyle::Plain) => (p.key, if response.hovered() { p.label } else { p.edge }, p.ink),
     };
-    glyph(painter, icon, c, color);
-    let line = Rect::from_center_size(pos2(c.x, rect.bottom() - 3.0), vec2(20.0, 2.5));
-    let underline = match mark {
-        Some(m) => Some(m),
-        None if enabled && response.hovered() => Some(p.dim),
-        None => None,
-    };
-    if let Some(color) = underline {
-        painter.rect_filled(line, 0.0, color);
-    }
+    painter.rect_filled(cap, radius, face.gamma_multiply(fade));
+    painter.rect_stroke(cap, radius, Stroke::new(if style == KeyStyle::Held { 2.0 } else { 1.0 }, edge.gamma_multiply(fade)), egui::StrokeKind::Inside);
+    glyph(painter, icon, cap.center(), glyph_color.gamma_multiply(fade));
     if response.has_focus() {
-        painter.rect_stroke(rect.shrink(1.0), 4.0, Stroke::new(1.5, p.ink), egui::StrokeKind::Inside);
+        focus_ring(painter, cap, radius);
     }
     let clicked = enabled && response.clicked();
     response.on_hover_text(tip);
@@ -864,9 +908,53 @@ fn knob(ui: &egui::Ui, c: Pos2, t: f32, value: &str, name: &str, focused: bool) 
         painter.circle_stroke(c, KNOB_R + 7.0, Stroke::new(1.5, p.ink));
     }
     painter.text(pos2(c.x, c.y + KNOB_R + 16.0), Align2::CENTER_CENTER, value, bold(15.0), p.ink);
+    caption(ui, c, name);
+}
+
+/// The printed name under a control that is centered on `c`.
+fn caption(ui: &egui::Ui, c: Pos2, name: &str) {
+    let p = palette(ui);
+    let painter = ui.painter();
     let g = painter.layout_job(tracked(name, bold(9.0), 1.2, p.label));
     painter.galley(pos2(c.x - g.size().x / 2.0, c.y + KNOB_R + 30.0), g, p.label);
 }
+
+/// A position switch: a track with its positions printed on it and a raised thumb under the
+/// chosen one. Returns the response and the position picked this frame, by click or arrow keys.
+/// The thumb is lit unless the first position (off) is chosen.
+fn switch(ui: &mut egui::Ui, c: Pos2, labels: &[String], at: usize, id: &str) -> (egui::Response, Option<usize>) {
+    let p = palette(ui);
+    let rect = Rect::from_center_size(c, vec2(SEGMENT.x * labels.len() as f32, SEGMENT.y));
+    let r = ui.interact(rect.expand2(vec2(4.0, 8.0)), ui.scope_id().with(("switch", id)), Sense::click());
+    let mut picked = None;
+    if let Some(pos) = r.interact_pointer_pos().filter(|_| r.clicked()) {
+        picked = Some((((pos.x - rect.left()) / SEGMENT.x).floor().max(0.0) as usize).min(labels.len() - 1));
+    }
+    let step = arrows(ui, &r);
+    if step != 0 {
+        picked = Some((at as i32 + step).clamp(0, labels.len() as i32 - 1) as usize);
+    }
+    let shown = picked.unwrap_or(at);
+
+    let painter = ui.painter();
+    let radius = rect.height() / 2.0;
+    painter.rect_filled(rect, radius, p.track);
+    let thumb = Rect::from_min_size(rect.min + vec2(SEGMENT.x * shown as f32, 0.0), SEGMENT).shrink(2.0);
+    let (face, edge, ink) = if shown > 0 { (LIVE, LIVE, ON_LIVE) } else { (p.thumb, p.edge, p.ink) };
+    painter.rect_filled(thumb, radius - 2.0, face);
+    painter.rect_stroke(thumb, radius - 2.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+    for (k, label) in labels.iter().enumerate() {
+        let color = if k == shown { ink } else { p.label };
+        let g = painter.layout_job(tracked(label.as_str(), bold(9.0), 1.0, color));
+        let mid = pos2(rect.left() + SEGMENT.x * (k as f32 + 0.5), rect.center().y);
+        painter.galley(mid - g.size() / 2.0, g, color);
+    }
+    if r.has_focus() {
+        focus_ring(painter, rect, radius);
+    }
+    (r, picked)
+}
+
 
 /// A VU meter in the knobs' terms: a grey arc, an orange arc up to the level, an ink needle on a
 /// pivot, and a sparse scale. The music turns it.
@@ -945,7 +1033,7 @@ fn track_row(ui: &mut egui::Ui, row: &TrackRow<'_>) -> Option<ListAction> {
     let x = rect.left() + ROW_INSET;
     let number = format!("{:02}", i + 1);
     if row.current {
-        let color = if row.transport == Transport::Playing { LIVE } else { p.ink };
+        let color = if row.transport == Transport::Playing { p.live_text } else { p.ink };
         painter.text(pos2(x, cy), Align2::LEFT_CENTER, number, bold(12.0), color);
     } else {
         painter.text(pos2(x, cy), Align2::LEFT_CENTER, number, medium(12.0), p.label);
@@ -954,7 +1042,7 @@ fn track_row(ui: &mut egui::Ui, row: &TrackRow<'_>) -> Option<ListAction> {
     let right = rect.right() - ROW_INSET;
     let running = row.current && row.transport != Transport::Stopped;
     let (status, color) = match (t.failed, t.duration) {
-        (true, _) => ("Can't play".to_owned(), LIVE),
+        (true, _) => ("Can't play".to_owned(), p.ink),
         (false, Some(d)) if running => (format!("−{}", format_time(d.saturating_sub(row.position))), p.ink),
         (false, Some(d)) => (format_time(d), p.label),
         (false, None) => ("–:––".to_owned(), p.label),
@@ -1080,6 +1168,11 @@ impl eframe::App for App {
             self.waveform(&mut region(ui, bottom), &mut deck, wave.as_deref());
         });
 
+        drop(deck);
+        if std::mem::take(&mut self.want_open) {
+            self.open_dialog(&ctx);
+        }
+
         let reading = wave.is_some_and(|w| w.state.load(Ordering::Relaxed) == READING);
         if live || moving {
             ctx.request_repaint_after(FRAME);
@@ -1100,5 +1193,20 @@ impl eframe::App for App {
             layout: LAYOUT,
         };
         eframe::set_value(storage, eframe::APP_KEY, &prefs);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_current_follows_its_track_past_missing_files() {
+        let paths: Vec<PathBuf> = ["a", "b", "c"].map(PathBuf::from).into();
+        let (kept, current) = surviving(paths.clone(), Some(2), |p| p != Path::new("a"));
+        assert_eq!(kept.len(), 2);
+        assert_eq!(current, Some(1));
+        assert_eq!(surviving(paths.clone(), Some(0), |p| p != Path::new("a")).1, None);
+        assert_eq!(surviving(paths, Some(9), |_| true).1, None);
     }
 }

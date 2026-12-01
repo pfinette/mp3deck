@@ -21,7 +21,7 @@ uv run --with pillow --with numpy python scripts/icon.py assets/icon.png   # red
 | `src/lib.rs` | `Track`, `read_meta` (lofty, then ffprobe), `collect_tracks`, `EXTENSIONS`, `natural_cmp`, `format_time`, `Repeat`, `Playlist` (order, shuffle, next/prev) |
 | `src/audio.rs` | `Levels` + `Metered` (level meter on the signal path), `open_output`, `open_track`, `Deck` (playlist + player + transport) |
 | `src/ffmpeg.rs` | `FfmpegSource`: an `ffmpeg` process piping 48 kHz stereo f32, decoded ahead on a reader thread; `probe` (ffprobe) |
-| `src/main.rs` | eframe app: palettes and fonts, title strip, then two columns (header, VU dials, transport / playlist, knobs) over a full-width waveform, persisted prefs |
+| `src/main.rs` | eframe app: palettes and fonts, title strip, then two columns (header, VU dials, transport keys / playlist, volume knob and repeat and shuffle switches) over a full-width waveform, persisted prefs |
 | `src/wave.rs` | `analyze`: RMS of every 50 ms, mixed to mono, appended as it is read (native decoder, or ffmpeg at 8 kHz) |
 | `scripts/icon.py` | Draws `assets/icon.png` |
 | `bundle.sh` | Builds the .app; makes the .icns with `sips` + `iconutil`; copies LICENSE and THIRD_PARTY_LICENSES |
@@ -53,9 +53,14 @@ uv run --with pillow --with numpy python scripts/icon.py assets/icon.png   # red
 
 - `open_output` uses `open_sink_or_fallback`. AirPods accept buffers of at most 960 frames; rodio's default of 2048 fails on them with "Error opening the stream with the OS".
 - Space is consumed before any widget runs, so it never also presses a focused button.
-- Light and dark palettes follow the system. `LIVE` orange is shared and used only for the playhead, the playing track, knob arcs, the play underline, errors and the held peak.
+- Light and dark palettes follow the system. `LIVE` orange is shared and used only for the playhead, the playing track, knob arcs, the lit Play key, a switch thumb that is not OFF, and the focus ring. Orange as text on the light ground uses `live_text` (4.9:1), since `LIVE` itself gives 3.1:1. Errors are ink, never orange, so they don't read as the live state.
 - Fonts are Helvetica Neue Regular, Bold and Medium from `/System/Library/Fonts/HelveticaNeue.ttc` (indices 0, 1, 10). Its figures are tabular.
 - `LAYOUT` in `main.rs` is saved in prefs. Bump it when the default window size changes, so an older saved size is replaced once.
 - `ffmpeg` and `ffprobe` are looked up in `/opt/homebrew/bin`, `/usr/local/bin`, then `PATH`, because apps opened from Finder get a bare `PATH`.
 - eframe stores state under `~/Library/Application Support/MP3deck/`. A different app name gets its own folder, with spaces turned into hyphens.
 - Screenshots: build a scratch copy under another app name, seed its `app.ron` with `volume:0.0` so nothing is audible, and capture with `screencapture -l` on the 880-pt-wide main window (the process also owns a hidden 500×500 window). A covered window stops repainting, so a capture shows its last painted frame; wrapping the scratch build in a .app and launching it with `open` brings it to the front. Simulated keystrokes go to whatever app is frontmost, so avoid them.
+- Controls follow hardware-ui's flat controls. Transport buttons are keycaps (`key_button`): a face a step lighter than the ground, a 1 pt edge, the glyph inside, 60% opacity while pressed. Repeat and shuffle are position switches (`switch`): a track with the positions printed on it and a raised thumb. Volume is continuous, so it stays a knob.
+- The load dialog blocks, so it runs at the end of the frame after the deck lock is released. Otherwise the watcher thread can't start the next track while the dialog is open.
+- The list's arrow keys step aside while the volume knob or a switch has focus (`knob_focused`), because `consume_key` removes the event before the control reads it.
+- The saved `current` index is mapped through the files that still exist (`surviving`), since dropped files shift the slots.
+- Waveforms are cached for the last 32 tracks only.
