@@ -64,7 +64,7 @@ Needs Rust (`rustup`) and the Xcode command-line tools (`xcode-select --install`
 ```sh
 git clone https://github.com/pfinette/mp3deck.git
 cd mp3deck
-./bundle.sh            # builds target/MP3deck.app
+./bundle.sh            # builds target/bundle.noindex/MP3deck.app
 ./bundle.sh --install  # also copies it to /Applications/Werkzeuge
 ```
 

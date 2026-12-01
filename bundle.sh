@@ -7,7 +7,8 @@ cd "$(dirname "$0")"
 
 cargo build --release
 
-APP="target/MP3deck.app"
+# Assembled in a .noindex folder, so Spotlight and Alfred don't list a second copy.
+APP="target/bundle.noindex/MP3deck.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp target/release/mp3deck "$APP/Contents/MacOS/MP3deck"

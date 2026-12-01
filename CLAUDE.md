@@ -7,7 +7,7 @@ Distributed as an ad-hoc-signed, unnotarized .app zip on GitHub Releases. Own co
 ## Commands
 
 ```sh
-./bundle.sh              # release build -> target/MP3deck.app (icon, Info.plist, ad-hoc codesign)
+./bundle.sh              # release build -> target/bundle.noindex/MP3deck.app (icon, Info.plist, ad-hoc codesign)
 ./bundle.sh --install    # also copies to /Applications/Werkzeuge
 cargo test               # playlist logic, level meter, pause/resume, Opus-in-MKV decode and seek
 cargo clippy --all-targets
