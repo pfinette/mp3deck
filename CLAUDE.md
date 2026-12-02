@@ -1,16 +1,15 @@
 # MP3deck
 
-ARM-native macOS MP3 player, published at github.com/pfinette/mp3deck, in Rust and egui, styled after fm1-sampler's phone deck (https://github.com/ferluht/fm1-sampler): one flat ground, ink, a dim tone, and one orange for what is live. It also plays the audio of MP4 and MKV files.
+ARM-native macOS music player, published at github.com/pfinette/mp3deck, in SwiftUI on AVFoundation, styled after fm1-sampler's phone deck (https://github.com/ferluht/fm1-sampler): one flat ground, ink, a dim tone, and one orange for what is live. It also plays the audio of MP4, MKV and WebM files. Versions up to 0.1.2 were Rust and egui; 0.2.0 is the Swift port.
 
-Distributed as an ad-hoc-signed, unnotarized .app zip on GitHub Releases. Own code is MIT; Symphonia is MPL-2.0. See README for install steps and the license notice.
+Distributed as an ad-hoc-signed, unnotarized .app zip on GitHub Releases. MIT, no third-party code. See README for install steps.
 
 ## Commands
 
 ```sh
 ./bundle.sh              # release build -> target/bundle.noindex/MP3deck.app (icon, Info.plist, ad-hoc codesign)
-./bundle.sh --install    # also copies to /Applications/Werkzeuge
-cargo test               # playlist logic, level meter, pause/resume, Opus-in-MKV decode and seek
-cargo clippy --all-targets
+./bundle.sh --install    # also quits a running copy and copies to /Applications/Werkzeuge
+swift test               # playlist logic, natural sort, meter, waveform windows, 0.1.x settings
 uv run --with pillow --with numpy python scripts/icon.py assets/icon.png   # redraw the icon
 ```
 
@@ -18,49 +17,38 @@ uv run --with pillow --with numpy python scripts/icon.py assets/icon.png   # red
 
 | Path | Contents |
 |---|---|
-| `src/lib.rs` | `Track`, `read_meta` (lofty, then ffprobe), `collect_tracks`, `EXTENSIONS`, `natural_cmp`, `format_time`, `Repeat`, `Playlist` (order, shuffle, next/prev) |
-| `src/audio.rs` | `Levels` + `Metered` (level meter on the signal path), `open_output`, `open_track`, `Deck` (playlist + player + transport) |
-| `src/ffmpeg.rs` | `FfmpegSource`: an `ffmpeg` process piping 48 kHz stereo f32, decoded ahead on a reader thread; `probe` (ffprobe) |
-| `src/main.rs` | eframe app: palettes and fonts, title strip, then two columns (header, VU dials, transport keys / playlist, volume knob and repeat and shuffle switches) over a full-width waveform, persisted prefs |
-| `src/wave.rs` | `analyze`: RMS of every 50 ms, mixed to mono, appended as it is read (native decoder, or ffmpeg at 8 kHz) |
-| `scripts/icon.py` | Draws `assets/icon.png` |
-| `bundle.sh` | Builds the .app; makes the .icns with `sips` + `iconutil`; copies LICENSE and THIRD_PARTY_LICENSES |
-| `about.toml`, `about.hbs` | cargo-about config. `cargo about generate about.hbs -o THIRD_PARTY_LICENSES` after any dependency change |
-
-## Stack
-
-| Crate | Version | Notes |
-|---|---|---|
-| eframe / egui | 0.37 | `App::ui`, `egui::Panel::top/bottom`, `persistence` on |
-| rodio | 0.23 | Default features off; `playback`, `mp3`, `mp4` (symphonia, MPL-2.0). `Player` was `Sink` in older versions |
-| lofty | 0.25 | Title, artist, duration |
-| rfd | 0.18 | Open dialog |
+| `Sources/DeckCore/Playlist.swift` | `Track`, `Repeat`, `Playlist` (order, shuffle, next/prev), `collectTracks`, `naturalCompare`, `formatTime`, `surviving` |
+| `Sources/DeckCore/Levels.swift` | `vuPosition`, `needleTarget`, `levels` (RMS and peak), `Windows` (50 ms RMS for the waveform) |
+| `Sources/DeckCore/Legacy.swift` | `parseLegacyPrefs`: the egui version's `app.ron`, read once on first launch |
+| `Sources/MP3deck/Audio.swift` | `Player` (AVAudioEngine, one player node, meter tap), `FfmpegFeed`, `probe`, `readMeta`, `tool` |
+| `Sources/MP3deck/Wave.swift` | `analyze`: the waveform, natively or through ffmpeg at 8 kHz |
+| `Sources/MP3deck/Deck.swift` | The observable deck: transport, the 20 fps clock, waveform cache, saved state, Now Playing and remote commands |
+| `Sources/MP3deck/Controls.swift` | Cassette keys, volume knob, position switches, VU dials |
+| `Sources/MP3deck/Screen.swift` | Layout, title strip, header, playlist, waveform, the load panel |
+| `Sources/MP3deck/App.swift` | App, window, drop, menus, the key monitor |
 
 ## How it works
 
-- `Deck` sits in an `Arc<Mutex>`. The UI locks it once per frame. A watcher thread calls `Deck::tick` every 40 ms to start the next track, because macOS stops repainting covered egui windows.
-- `Metered` wraps each decoder before `Player::append` and publishes per-channel RMS and peak every ~23 ms through atomics. The meters read the music before the volume knob.
-- The knob's volume is squared before it reaches the player.
-- `open_track` decodes MP3 and MP4/M4A natively with an extension hint. MKV, WebM and any MP4 symphonia rejects go to `FfmpegSource`. Seeking restarts ffmpeg with `-ss`.
-- `FfmpegSource::next` never blocks. It plays silence while ffmpeg starts or falls behind, and ends when the reader thread hangs up.
-- Video files keep their file name as the title; their tags are usually noise.
-- The current track's waveform is read on a background thread into an `Arc<Wave>`, cached per path. Starting a new job bumps `wave_job`, which stops older ones. An hour of Opus takes about 7 s, so the bars fill in left to right.
-- Each bar is the loudest 50 ms window it covers, scaled to the track's loudest window. Unread bars are dots.
-- The VU dials show RMS with 0 VU at −10 dBFS on a −20 to +3 VU scale, eased with a 90 ms time constant. They are drawn like the knobs: a grey arc, an orange arc up to the level, an ink needle.
-- A file that won't decode is marked `failed` and skipped.
+- AVAudioFile opens MP3, M4A and MP4 audio and is scheduled on the player node with `scheduleSegment`. MKV, WebM and anything AVFoundation refuses go to `FfmpegFeed`: an `ffmpeg` process piping 48 kHz stereo floats, scheduled a fifth of a second at a time and kept about two seconds ahead. A one-frame buffer marks the end.
+- Before the ffmpeg path, `probe` (ffprobe) must find an audio stream, so a file that isn't audio fails as "no audio track" and is skipped, instead of playing nothing.
+- Seeking reloads the track at the new position; for ffmpeg that restarts the process with `-ss`. Every load bumps `generation`, so completions from older schedules are ignored.
+- The player node also reports segments finished when the engine resets. `trackEnded` only advances when the playhead is near the track's end.
+- The meter is a tap on the player node, so the VU dials read the music before the volume. Volume is the mixer's output volume, squared from the knob.
+- After an output device change the engine restarts and the track reloads where it was, playing or paused as before.
+- The clock runs at 20 fps while playing, while a needle settles or a waveform fills in, and stops otherwise.
+- Waveforms are read one at a time and cached for the last 32 tracks.
+- Settings live in UserDefaults under `deck` as JSON. With none there, `restore` reads `~/Library/Application Support/MP3deck/app.ron` from 0.1.x.
 
-## Gotchas
+## Design
 
-- `open_output` uses `open_sink_or_fallback`. AirPods accept buffers of at most 960 frames; rodio's default of 2048 fails on them with "Error opening the stream with the OS".
-- Space is consumed before any widget runs, so it never also presses a focused button.
-- Light and dark palettes follow the system. `LIVE` orange is shared and used only for the playhead, the playing track, knob arcs, the lit Play key, a switch thumb that is not OFF, and the focus ring. Orange as text on the light ground uses `live_text` (4.9:1), since `LIVE` itself gives 3.1:1. Errors are ink, never orange, so they don't read as the live state.
-- Fonts are Helvetica Neue Regular, Bold and Medium from `/System/Library/Fonts/HelveticaNeue.ttc` (indices 0, 1, 10). Its figures are tabular.
-- `LAYOUT` in `main.rs` is saved in prefs. Bump it when the default window size changes, so an older saved size is replaced once.
-- `ffmpeg` and `ffprobe` are looked up in `/opt/homebrew/bin`, `/usr/local/bin`, then `PATH`, because apps opened from Finder get a bare `PATH`.
-- eframe stores state under `~/Library/Application Support/MP3deck/`. A different app name gets its own folder, with spaces turned into hyphens.
-- Screenshots: build a scratch copy under another app name, seed its `app.ron` with `volume:0.0` so nothing is audible, and capture with `screencapture -l` on the 880-pt-wide main window (the process also owns a hidden 500×500 window). A covered window stops repainting, so a capture shows its last painted frame; wrapping the scratch build in a .app and launching it with `open` brings it to the front. Simulated keystrokes go to whatever app is frontmost, so avoid them.
-- Controls follow hardware-ui's flat controls. Transport buttons are keycaps (`key_button`): a face a step lighter than the ground, a 1 pt edge, the glyph inside, 60% opacity while pressed. Repeat and shuffle are position switches (`switch`): a track with the positions printed on it and a raised thumb. Volume is continuous, so it stays a knob.
-- The load dialog blocks, so it runs at the end of the frame after the deck lock is released. Otherwise the watcher thread can't start the next track while the dialog is open.
-- The list's arrow keys step aside while the volume knob or a switch has focus (`knob_focused`), because `consume_key` removes the event before the control reads it.
-- The saved `current` index is mapped through the files that still exist (`surviving`), since dropped files shift the slots.
-- Waveforms are cached for the last 32 tracks only.
+- Transport keys are cassette-deck piano keys in one joined bank (`KeyBank`, `CassetteKey`). Up, a key shows a 4 pt lip along its front edge; down, its face sinks onto it. Play stays down while the deck runs, with the glyph lit orange while playing; Pause stays down while paused. Eject (load) sits in its own bank and is lit when nothing is loaded.
+- The volume knob is a keycap-colored body with a pointer, ringed by a thin 270° track that fills orange to the setting. Its focus ring shows only on keyboard focus.
+- Repeat and shuffle are position switches: a track with the positions printed on it and a thumb that is orange unless the first position (off) is chosen.
+- `live` orange is used only for the playhead, the playing track's number, the knob and VU arcs, the lit keys and switch thumbs, and focus. Orange as text on the light ground uses `liveText`.
+- Fonts are Helvetica Neue Regular, Medium and Bold, with tabular figures for times.
+
+## Testing
+
+- Never play audibly. Seed the test build's defaults with `"volume":0` before launching; the meters still move, since they read the signal before the volume.
+- Dev aids: `MP3DECK_OPEN=/a:/b` loads paths at launch (argv paths would make AppKit open them as documents and skip the window), `MP3DECK_THEME=dark|light`.
+- For screenshots and clicks, wrap the debug build in a scratch .app with its own bundle id, so it has its own defaults and can be driven through accessibility.

@@ -5,14 +5,15 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-cargo build --release
+VERSION=0.2.0
+swift build -c release
 
 # Assembled in a .noindex folder, so Spotlight and Alfred don't list a second copy.
 APP="target/bundle.noindex/MP3deck.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp target/release/mp3deck "$APP/Contents/MacOS/MP3deck"
-cp LICENSE THIRD_PARTY_LICENSES "$APP/Contents/Resources/"
+cp "$(swift build -c release --show-bin-path)/MP3deck" "$APP/Contents/MacOS/MP3deck"
+cp LICENSE "$APP/Contents/Resources/"
 
 # Icon: 1024 px PNG -> .icns
 ICONSET="target/MP3deck.iconset"
@@ -25,7 +26,6 @@ done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/MP3deck.icns"
 rm -rf "$ICONSET"
 
-VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -39,7 +39,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
   <key>CFBundleVersion</key><string>${VERSION}</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>
@@ -53,6 +53,10 @@ codesign --force --deep --sign - "$APP"
 echo "Built $APP"
 
 if [[ "${1:-}" == "--install" ]]; then
+  if pgrep -xq MP3deck; then
+    osascript -e 'quit app "MP3deck"'
+    for _ in {1..50}; do pgrep -xq MP3deck || break; sleep 0.2; done
+  fi
   APPS_DIR="${APPS_DIR:-/Applications/Werkzeuge}"
   mkdir -p "$APPS_DIR"
   rm -rf "$APPS_DIR/MP3deck.app"
