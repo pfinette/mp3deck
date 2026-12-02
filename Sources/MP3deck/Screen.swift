@@ -78,7 +78,10 @@ struct Header: View {
             else { ("MP3, MP4 or MKV files and folders, or ⌘O to choose.", Theme.label) }
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text(dropping ? "" : deck.playlist.current.map { String($0 + 1) } ?? "")
-                .font(.bold(22)).foregroundStyle(Theme.live).frame(width: gutter, alignment: .leading)
+                .font(.bold(22)).foregroundStyle(Theme.live).lineLimit(1).fixedSize()
+                // Fills the gutter up to two digits; a longer number pushes the title over instead of into it.
+                .frame(minWidth: gutter - 6, alignment: .leading)
+                .padding(.trailing, 6)
             VStack(alignment: .leading, spacing: 6) {
                 Text(title).font(.bold(22)).foregroundStyle(Theme.ink).lineLimit(2)
                 Text(detail).font(.regular(13)).foregroundStyle(color).lineLimit(1)
@@ -155,6 +158,8 @@ struct PlaylistView: View {
                 .scrollIndicators(.automatic)
                 .padding(.horizontal, -8)
                 .onChange(of: deck.selected) { _, s in if let s { proxy.scrollTo(s) } }
+                // The list follows the deck as it moves on to the next track.
+                .onChange(of: deck.playlist.current) { _, c in if let c { proxy.scrollTo(c) } }
             }
             .contextMenu {
                 Button("Load Tracks…") { chooseTracks() }

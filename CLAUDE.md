@@ -37,10 +37,14 @@ uv run --with pillow --with numpy python scripts/icon.py assets/icon.png   # red
 - After an output device change the engine restarts and the track reloads where it was, playing or paused as before.
 - The clock runs at 20 fps while playing, while a needle settles or a waveform fills in, and stops otherwise.
 - Waveforms are read one at a time and cached for the last 32 tracks.
+- `FfmpegFeed` checks for cancel and schedules a buffer under one lock, so no buffer of the old file reaches the node after a seek or track change.
+- Media-key handlers hop to the main actor; the system may call them on another thread.
+- `collectTracks` adds each file once, so a file dropped together with its folder isn't doubled. The list scrolls to follow the current track.
 - Settings live in UserDefaults under `deck` as JSON. With none there, `restore` reads `~/Library/Application Support/MP3deck/app.ron` from 0.1.x.
 
 ## Design
 
+- A key that can't be pressed shows its glyph in `off`, quiet but legible.
 - Transport keys are cassette-deck piano keys in one joined bank (`KeyBank`, `CassetteKey`). Up, a key shows a 4 pt lip along its front edge; down, its face sinks onto it. Play stays down while the deck runs, with the glyph lit orange while playing; Pause stays down while paused. Eject (load) sits in its own bank and is lit when nothing is loaded.
 - The volume knob is a keycap-colored body with a pointer, ringed by a thin 270° track that fills orange to the setting. Its focus ring shows only on keyboard focus.
 - Repeat and shuffle are position switches: a track with the positions printed on it and a thumb that is orange unless the first position (off) is chosen.

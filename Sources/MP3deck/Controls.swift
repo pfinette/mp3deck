@@ -50,7 +50,7 @@ struct CassetteKey: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let down = enabled && (latched || configuration.isPressed)
-        let ink = !enabled ? Theme.dim : lit ? Theme.live : Theme.ink
+        let ink = !enabled ? Theme.off : lit ? Theme.live : Theme.ink
         let face = Self.size.height - (down ? 1 : lipHeight)
         return ZStack(alignment: .top) {
             Theme.lip

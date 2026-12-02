@@ -100,3 +100,15 @@ private func list(_ n: Int) -> Playlist {
     #expect(needleTarget(rms: 0) == 0)
     #expect(abs(vuPosition(-20)) < 1e-6 && abs(vuPosition(3) - 1) < 1e-6)
 }
+
+@Test func collectsEachFileOnceInNaturalOrder() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("deck-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir.appendingPathComponent("sub"), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    for name in ["10 b.mp3", "2 a.mp3", ".hidden.mp3", "notes.txt", "sub/1 c.mkv"] {
+        FileManager.default.createFile(atPath: dir.appendingPathComponent(name).path, contents: Data())
+    }
+    // A file dropped together with its folder comes in once.
+    let found = collectTracks([dir.appendingPathComponent("2 a.mp3"), dir]).map(\.lastPathComponent)
+    #expect(found == ["2 a.mp3", "10 b.mp3", "1 c.mkv"])
+}

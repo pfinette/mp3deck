@@ -267,16 +267,23 @@ final class FfmpegFeed: @unchecked Sendable {
             }
             carry.removeFirst(frames * 8)
             slots.wait()
-            if isCancelled { break }
-            node.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [slots] _ in slots.signal() }
+            guard schedule(buffer, on: node, then: { [slots] in slots.signal() }) else { return }
             if eof { break }
         }
-        guard !isCancelled else { return }
         // A one-frame buffer marks the end, so the deck hears about it once everything has played.
         if let last = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1) {
             last.frameLength = 1
-            node.scheduleBuffer(last, completionCallbackType: .dataPlayedBack) { _ in onEnd() }
+            _ = schedule(last, on: node, then: onEnd)
         }
+    }
+
+    /// Schedules unless cancelled. Holding the lock means a cancel can't land between the check
+    /// and the schedule, so no buffer of this file reaches the node after the next track starts.
+    private func schedule(_ buffer: AVAudioPCMBuffer, on node: AVAudioPlayerNode, then done: @escaping @Sendable () -> Void) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard !cancelled else { return false }
+        node.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { _ in done() }
+        return true
     }
 
     func cancel() {

@@ -28,9 +28,14 @@ public enum Repeat: String, CaseIterable, Codable, Sendable {
     case off, one, all
 }
 
-/// Playable files among the given URLs. Folders are walked recursively and hidden entries skipped.
-/// Each folder's files come out in natural order, so "2 Song" sorts before "10 Song".
+/// Playable files among the given URLs, each once. Folders are walked recursively and hidden
+/// entries skipped. Each folder's files come out in natural order, so "2 Song" sorts before "10 Song".
 public func collectTracks(_ urls: [URL]) -> [URL] {
+    var seen = Set<String>()
+    return gather(urls).filter { seen.insert($0.standardizedFileURL.path).inserted }
+}
+
+private func gather(_ urls: [URL]) -> [URL] {
     var out: [URL] = []
     let fm = FileManager.default
     for url in urls {

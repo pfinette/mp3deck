@@ -191,6 +191,7 @@ final class Deck {
         if playlist.current == i {
             stop()
             duration = nil
+            wave = nil
         }
         playlist.remove(i)
         selected = selected.flatMap { s in s == i ? (i < playlist.tracks.count ? i : (i > 0 ? i - 1 : nil)) : (s > i ? s - 1 : s) }
@@ -340,9 +341,10 @@ final class Deck {
 
     private func remoteCommands() {
         let c = MPRemoteCommandCenter.shared()
-        func on(_ command: MPRemoteCommand, _ act: @escaping @MainActor (Deck) -> Void) {
+        // The system may call these off the main thread, so each hops to it.
+        func on(_ command: MPRemoteCommand, _ act: @escaping @MainActor @Sendable (Deck) -> Void) {
             command.addTarget { _ in
-                MainActor.assumeIsolated { act(Deck.shared) }
+                Task { @MainActor in act(Deck.shared) }
                 return .success
             }
         }
@@ -355,7 +357,7 @@ final class Deck {
         c.changePlaybackPositionCommand.addTarget { e in
             guard let e = e as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             let t = e.positionTime
-            MainActor.assumeIsolated { Deck.shared.seek(to: t) }
+            Task { @MainActor in Deck.shared.seek(to: t) }
             return .success
         }
     }

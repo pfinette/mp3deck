@@ -22,6 +22,8 @@ enum Theme {
     /// A latched key's face, and the front lip a key shows while it is up.
     static let keyDown = dyn(0xE3E1D9, 0x1B1A18)
     static let lip = dyn(0xD8D5CC, 0x0E0E0D)
+    /// A key's glyph while it can't be pressed: quiet, but still legible.
+    static let off = dyn(0xA8A59D, 0x5C5A55)
 
     static let live = fixed(0xEE4F17)
     /// Legend on the orange. Dark ink passes 5:1 in both themes.
