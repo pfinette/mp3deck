@@ -30,7 +30,7 @@ final class Wave: @unchecked Sendable {
 /// Reads `url` into `wave`, mixed to mono, until it ends or the task is cancelled.
 /// Returns false when cancelled. An unreadable file reads as empty.
 func analyze(_ url: URL, into wave: Wave) -> Bool {
-    let read = (!["mkv", "webm"].contains(url.pathExtension.lowercased()) ? (try? AVAudioFile(forReading: url)) : nil)
+    let read = (!needsFfmpeg(url) ? (try? AVAudioFile(forReading: url)) : nil)
         .map { readNative($0, into: wave) } ?? readFfmpeg(url, into: wave)
     if read { wave.finish() }
     return read

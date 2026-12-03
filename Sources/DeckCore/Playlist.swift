@@ -1,11 +1,15 @@
 import Foundation
 
-/// MP3s, plus the audio of MP4 and MKV files.
-public let playableExtensions = ["mp3", "m4a", "mp4", "m4v", "mov", "mkv", "webm"]
+/// MP3s, Opus and Ogg files, plus the audio of MP4 and MKV files.
+public let playableExtensions = ["mp3", "m4a", "opus", "ogg", "mp4", "m4v", "mov", "mkv", "webm"]
 private let videoExtensions: Set = ["mp4", "m4v", "mov", "mkv", "webm"]
+private let ffmpegExtensions: Set = ["opus", "ogg", "mkv", "webm"]
 
 public func isPlayable(_ url: URL) -> Bool { playableExtensions.contains(url.pathExtension.lowercased()) }
 public func isVideo(_ url: URL) -> Bool { videoExtensions.contains(url.pathExtension.lowercased()) }
+
+/// Files AVFoundation is never asked to open.
+public func needsFfmpeg(_ url: URL) -> Bool { ffmpegExtensions.contains(url.pathExtension.lowercased()) }
 
 /// One file in the playlist.
 public struct Track: Equatable, Sendable {

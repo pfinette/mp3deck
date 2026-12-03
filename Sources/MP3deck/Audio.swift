@@ -1,7 +1,7 @@
 import AVFoundation
 import DeckCore
 
-// Playback on AVAudioEngine. AVFoundation decodes MP3 and MP4 audio itself; MKV, WebM and any
+// Playback on AVAudioEngine. AVFoundation decodes MP3 and MP4 audio itself; Opus, Ogg, MKV, WebM and any
 // file it refuses go through ffmpeg, which pipes 48 kHz stereo floats into the same player node.
 
 /// ffmpeg and ffprobe, looked up where Homebrew puts them first, because apps opened from
@@ -63,9 +63,6 @@ func readMeta(_ url: URL) async -> Meta {
     if isVideo(url) { meta.title = nil; meta.artist = nil }
     return meta
 }
-
-/// Files AVFoundation is never asked to open.
-private func needsFfmpeg(_ url: URL) -> Bool { ["mkv", "webm"].contains(url.pathExtension.lowercased()) }
 
 struct PlayError: LocalizedError {
     let message: String

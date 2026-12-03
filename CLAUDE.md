@@ -1,6 +1,6 @@
 # MP3deck
 
-ARM-native macOS music player, published at github.com/pfinette/mp3deck, in SwiftUI on AVFoundation, styled after fm1-sampler's phone deck (https://github.com/ferluht/fm1-sampler): one flat ground, ink, a dim tone, and one orange for what is live. It also plays the audio of MP4, MKV and WebM files. Versions up to 0.1.2 were Rust and egui; 0.2.0 is the Swift port.
+ARM-native macOS music player, published at github.com/pfinette/mp3deck, in SwiftUI on AVFoundation, styled after fm1-sampler's phone deck (https://github.com/ferluht/fm1-sampler): one flat ground, ink, a dim tone, and one orange for what is live. It also plays Opus and Ogg files and the audio of MP4, MKV and WebM files. Versions up to 0.1.2 were Rust and egui; 0.2.0 is the Swift port.
 
 Distributed as an ad-hoc-signed, unnotarized .app zip on GitHub Releases. MIT, no third-party code. See README for install steps.
 
@@ -29,7 +29,7 @@ uv run --with pillow --with numpy python scripts/icon.py assets/icon.png   # red
 
 ## How it works
 
-- AVAudioFile opens MP3, M4A and MP4 audio and is scheduled on the player node with `scheduleSegment`. MKV, WebM and anything AVFoundation refuses go to `FfmpegFeed`: an `ffmpeg` process piping 48 kHz stereo floats, scheduled a fifth of a second at a time and kept about two seconds ahead. A one-frame buffer marks the end.
+- AVAudioFile opens MP3, M4A and MP4 audio and is scheduled on the player node with `scheduleSegment`. Opus, Ogg, MKV, WebM and anything AVFoundation refuses go to `FfmpegFeed`: an `ffmpeg` process piping 48 kHz stereo floats, scheduled a fifth of a second at a time and kept about two seconds ahead. A one-frame buffer marks the end.
 - Before the ffmpeg path, `probe` (ffprobe) must find an audio stream, so a file that isn't audio fails as "no audio track" and is skipped, instead of playing nothing.
 - Seeking reloads the track at the new position; for ffmpeg that restarts the process with `-ss`. Every load bumps `generation`, so completions from older schedules are ignored.
 - The player node also reports segments finished when the engine resets. `trackEnded` only advances when the playhead is near the track's end.

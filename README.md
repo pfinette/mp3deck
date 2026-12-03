@@ -2,9 +2,9 @@
 
 ![MP3deck with a playlist loaded](assets/screenshot.png)
 
-MP3deck is a small, minimal MP3 player for macOS, styled after the [fm1-sampler](https://github.com/ferluht/fm1-sampler) deck. Drop MP3s, MP4s, MKVs or folders on the window and press Space.
+MP3deck is a small, minimal MP3 player for macOS, styled after the [fm1-sampler](https://github.com/ferluht/fm1-sampler) deck. Drop MP3s, Opus files, MP4s, MKVs or folders on the window and press Space.
 
-MP4 and MKV files play their audio only. MP3 and AAC play through macOS itself. Anything else, such as Opus in MKV or WebM, needs `ffmpeg` (`brew install ffmpeg`).
+MP4 and MKV files play their audio only. MP3 and AAC play through macOS itself. Opus and Ogg files, MKV, WebM and anything else need `ffmpeg` (`brew install ffmpeg`).
 
 MP3deck only reads your files. It never changes or deletes them.
 

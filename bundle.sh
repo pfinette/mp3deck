@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION=0.2.0
+VERSION=0.2.1
 swift build -c release
 
 # Assembled in a .noindex folder, so Spotlight and Alfred don't list a second copy.

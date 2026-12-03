@@ -105,10 +105,18 @@ private func list(_ n: Int) -> Playlist {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("deck-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir.appendingPathComponent("sub"), withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
-    for name in ["10 b.mp3", "2 a.mp3", ".hidden.mp3", "notes.txt", "sub/1 c.mkv"] {
+    for name in ["10 b.mp3", "2 a.mp3", ".hidden.mp3", "notes.txt", "sub/1 c.mkv", "sub/2 d.opus"] {
         FileManager.default.createFile(atPath: dir.appendingPathComponent(name).path, contents: Data())
     }
     // A file dropped together with its folder comes in once.
     let found = collectTracks([dir.appendingPathComponent("2 a.mp3"), dir]).map(\.lastPathComponent)
-    #expect(found == ["2 a.mp3", "10 b.mp3", "1 c.mkv"])
+    #expect(found == ["2 a.mp3", "10 b.mp3", "1 c.mkv", "2 d.opus"])
+}
+
+@Test func opusAndOggGoThroughFfmpeg() {
+    for name in ["a.opus", "b.OGG", "c.mkv", "d.webm"] {
+        #expect(isPlayable(URL(fileURLWithPath: "/\(name)")) && needsFfmpeg(URL(fileURLWithPath: "/\(name)")))
+    }
+    #expect(!needsFfmpeg(URL(fileURLWithPath: "/e.mp3")))
+    #expect(!isVideo(URL(fileURLWithPath: "/a.opus")))
 }
