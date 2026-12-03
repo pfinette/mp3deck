@@ -8,6 +8,7 @@ enum Transport { case stopped, playing, paused }
 /// The playlist, the player and everything the window shows. Lives on the main thread.
 @MainActor @Observable
 final class Deck {
+    /// Tasks started during init capture `self` instead, since `shared` isn't set until init returns.
     static let shared = Deck()
 
     private(set) var playlist = Playlist()
@@ -61,10 +62,10 @@ final class Deck {
     }
 
     private func readMeta(_ urls: [URL]) {
-        Task.detached(priority: .utility) {
+        Task.detached(priority: .utility) { [weak self] in
             for url in urls {
                 let meta = await MP3deck.readMeta(url)
-                await MainActor.run { Deck.shared.apply(meta, to: url) }
+                await self?.apply(meta, to: url)
             }
         }
     }
@@ -268,9 +269,9 @@ final class Deck {
         waves[url] = w
         wave = w
         waveCount = 0
-        waveTask = Task.detached(priority: .utility) {
+        waveTask = Task.detached(priority: .utility) { [weak self] in
             if !analyze(url, into: w) {
-                await MainActor.run { _ = Deck.shared.waves.removeValue(forKey: url) }
+                await MainActor.run { _ = self?.waves.removeValue(forKey: url) }
             }
         }
         // The clock shows the bars as they come in, even with the deck stopped.

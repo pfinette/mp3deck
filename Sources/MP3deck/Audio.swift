@@ -30,9 +30,13 @@ func probe(_ url: URL) -> Meta? {
     p.standardOutput = out
     p.standardError = FileHandle.nullDevice
     p.standardInput = FileHandle.nullDevice
+
+    // A semaphore, because waitUntilExit spins the main run loop and runs queued main-actor work mid-load.
+    let exited = DispatchSemaphore(value: 0)
+    p.terminationHandler = { _ in exited.signal() }
     guard (try? p.run()) != nil else { return nil }
     let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-    p.waitUntilExit()
+    exited.wait()
     func field(_ key: String) -> String? {
         text.split(separator: "\n").compactMap { line -> String? in
             let parts = line.split(separator: "=", maxSplits: 1)
