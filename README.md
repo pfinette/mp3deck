@@ -10,28 +10,12 @@ MP3deck only reads your files. It never changes or deletes them.
 
 ## Install
 
+MP3deck is build-only. There is no download, so you build it on your own Mac as [Build from source](#build-from-source) describes. A copy you build yourself opens without a Gatekeeper warning.
+
 Requirements:
 
-- Apple Silicon Mac (M1 or later). There is no Intel build.
-- macOS 15 Sequoia or later.
+- macOS 15 Sequoia or later. MP3deck is built and tested on Apple Silicon.
 - Optional: `ffmpeg` from Homebrew, for formats beyond MP3 and AAC.
-
-Steps:
-
-1. Download `MP3deck-<version>-arm64.zip` from [GitHub Releases](https://github.com/pfinette/mp3deck/releases).
-2. Unzip it and move `MP3deck.app` to `/Applications`.
-3. Open it once as described below.
-
-The app is not signed with an Apple Developer ID or notarized, so macOS blocks it the first time. On macOS 15 Sequoia and later, right-click → Open no longer bypasses this. Use one of these instead:
-
-- **System Settings.** Open the app once and dismiss the warning. Go to System Settings → Privacy & Security, scroll to the Security section, and click **Open Anyway** next to MP3deck. Confirm with your password.
-- **Terminal.** Remove the quarantine flag that macOS added when you downloaded the zip:
-
-  ```sh
-  xattr -dr com.apple.quarantine /Applications/MP3deck.app
-  ```
-
-Either step is needed only once. Building from source avoids it entirely.
 
 ## Use
 

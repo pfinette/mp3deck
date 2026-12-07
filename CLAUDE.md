@@ -2,7 +2,7 @@
 
 ARM-native macOS music player, published at github.com/pfinette/mp3deck, in SwiftUI on AVFoundation, styled after fm1-sampler's phone deck (https://github.com/ferluht/fm1-sampler): one flat ground, ink, a dim tone, and one orange for what is live. It also plays Opus and Ogg files and the audio of MP4, MKV and WebM files. Versions up to 0.1.2 were Rust and egui; 0.2.0 is the Swift port.
 
-Distributed as an ad-hoc-signed, unnotarized .app zip on GitHub Releases. MIT, no third-party code. See README for install steps.
+Build-only. There are no release binaries, so users build from source with `bundle.sh`. MIT, no third-party code.
 
 ## Commands
 
