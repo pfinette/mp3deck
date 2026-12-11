@@ -66,7 +66,7 @@ cd mp3deck
 | `Sources/MP3deck/Deck.swift` | Transport, saved state, Now Playing and the media keys |
 | `Sources/MP3deck/Controls.swift` | Cassette keys, volume knob, switches, VU dials |
 | `Sources/MP3deck/Screen.swift`, `App.swift` | The window, playlist, waveform, keys |
-| `scripts/icon.py` | Draws `assets/icon.png` |
+| `assets/icon.svg` | Icon source. `assets/icon.png` is rendered from it |
 | `bundle.sh` | Builds and signs the .app |
 
 ## License

@@ -10,8 +10,9 @@ Build-only. There are no release binaries, so users build from source with `bund
 ./bundle.sh              # release build -> target/bundle.noindex/MP3deck.app (icon, Info.plist, ad-hoc codesign)
 ./bundle.sh --install    # also quits a running copy and copies to /Applications/Werkzeuge
 swift test               # playlist logic, natural sort, meter, waveform windows, 0.1.x settings
-uv run --with pillow --with numpy python scripts/icon.py assets/icon.png   # redraw the icon
 ```
+
+The icon source is `assets/icon.svg`. `assets/icon.png` is rendered from it with the hardware-ui scripts (`render_icon.swift`).
 
 ## Layout
 
