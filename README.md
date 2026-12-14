@@ -1,5 +1,7 @@
 # MP3deck
 
+> I built MP3deck for my own use. It has no releases, no support and no roadmap. Fork it freely.
+
 ![MP3deck with a playlist loaded](assets/screenshot.png)
 
 MP3deck is a small, minimal MP3 player for macOS, styled after the [fm1-sampler](https://github.com/ferluht/fm1-sampler) deck. Drop MP3s, Opus files, MP4s, MKVs or folders on the window and press Space.
