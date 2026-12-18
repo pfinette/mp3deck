@@ -24,7 +24,7 @@ func probe(_ url: URL) -> Meta? {
     guard let ffprobe = tool("ffprobe") else { return nil }
     let p = Process()
     p.executableURL = ffprobe
-    p.arguments = ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name:format=duration:format_tags=title,artist",
+    p.arguments = ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name:stream_tags=title,artist:format=duration:format_tags=title,artist",
                    "-of", "default=noprint_wrappers=1", url.path]
     let out = Pipe()
     p.standardOutput = out
