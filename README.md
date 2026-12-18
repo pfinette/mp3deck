@@ -4,9 +4,14 @@
 
 ![MP3deck with a playlist loaded](assets/screenshot.png)
 
-MP3deck is a small, minimal MP3 player for macOS, styled after the [fm1-sampler](https://github.com/ferluht/fm1-sampler) deck. Drop MP3s, Opus files, MP4s, MKVs or folders on the window and press Space.
+MP3deck is a small, minimal music player for macOS, styled after the [fm1-sampler](https://github.com/ferluht/fm1-sampler) deck. Drop files or folders on the window and press Space.
 
-MP4 and MKV files play their audio only. MP3 and AAC play through macOS itself. Opus and Ogg files, MKV, WebM and anything else need `ffmpeg` (`brew install ffmpeg`).
+It plays these formats.
+
+| Extensions | Decoded by |
+|---|---|
+| `.mp3`, `.m4a` (AAC), `.mp4`, `.m4v`, `.mov` | macOS itself. MP4 and MOV files play their audio only |
+| `.opus`, `.ogg`, `.mkv`, `.webm` | `ffmpeg` (`brew install ffmpeg`) |
 
 MP3deck only reads your files. It never changes or deletes them.
 
@@ -17,7 +22,7 @@ MP3deck is build-only. There is no download, so you build it on your own Mac as 
 Requirements:
 
 - macOS 15 Sequoia or later. MP3deck is built and tested on Apple Silicon.
-- Optional: `ffmpeg` from Homebrew, for formats beyond MP3 and AAC.
+- Optional: `ffmpeg` from Homebrew, for Opus, Ogg, MKV and WebM.
 
 ## Use
 
@@ -26,7 +31,7 @@ Requirements:
 | Drop files or folders | Add to the playlist. Plays at once when the deck was stopped |
 | ⌘O or the Eject key | Choose files or folders |
 | Space | Play or pause. When stopped, plays the selected track |
-| ⌘← / ⌘→ | Previous / next. Previous restarts the track first after 3 s |
+| ⌘← / ⌘→, or the rewind and fast-forward keys | Previous / next. Previous restarts the track first after 3 s |
 | ↑ / ↓, ⏎ | Select a track, play it |
 | ⌫ | Remove the selected track from the playlist |
 | Double-click a track | Play it |
@@ -38,7 +43,7 @@ Requirements:
 - The waveform shows the whole track. Ink marks what has played, grey what's to come, and the orange line the current position. Long files fill it in as they are read.
 - Two VU dials show the left and right level, read before the volume knob.
 - VOLUME is a knob; drag up or down, or use the arrow keys when it has focus. REPEAT and SHUFFLE are switches. Click a position.
-- The transport keys work like a cassette deck's. Play stays down while the deck runs, with its triangle lit orange while playing. Pause stays down too while paused. Stop releases them. With nothing loaded, Eject is lit.
+- The transport keys work like a cassette deck's, with rewind, play, fast-forward, stop and pause in a row. Play stays down while the deck runs, with its triangle lit orange while playing. Pause stays down too while paused. Stop releases them. With nothing loaded, Eject is lit.
 - REPEAT is OFF, ONE or ALL. SHUFFLE plays the rest of the list at random, starting from the current track.
 - The window follows the system's light or dark mode.
 - The playlist, volume, repeat and shuffle persist between launches. So does the place in the current track. The deck opens paused there, and Space carries on.
